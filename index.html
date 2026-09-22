@@ -91,6 +91,17 @@ button:focus-visible,label:focus-visible{outline:3px solid var(--c,var(--ink));o
 .num{flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:15px;color:var(--ct,var(--c));background:rgba(128,128,128,.14);background:color-mix(in srgb,var(--c) 15%,transparent);}
 .exhead h3{flex:1;margin:0;font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-.015em;}
 .tgt{flex:none;padding:5px 11px;border-radius:999px;background:var(--surface2);font-size:13px;font-weight:800;white-space:nowrap;}
+.subrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;}
+.rirline{font-size:14px;font-weight:600;color:var(--muted);}
+.rirline b{color:var(--ink);font-weight:800;}
+.timerbtn{flex:none;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 7px;border:0;border-radius:999px;background:var(--surface2);color:var(--ink);font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;transition:background .2s,color .2s;}
+.timerbtn .tring{width:20px;height:20px;flex:none;color:inherit;}
+.timerbtn .tring .ring{width:20px;height:20px;display:block;}
+.timerbtn.running{background:var(--c);color:var(--on);}
+.timerbtn.running .rt{stroke:color-mix(in srgb,var(--on) 32%,transparent);}
+.timerbtn.running .rp{stroke:var(--on);}
+.timerbtn.ending{animation:pulse 1s ease-in-out infinite;}
+@keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.05);}}
 .prev{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:9px 12px;border-radius:12px;background:var(--surface2);font-size:14px;color:var(--muted);font-weight:600;}
 .prev .i{width:16px;height:16px;margin-top:2px;}
 .prev b{color:var(--ink);font-weight:700;}
@@ -166,6 +177,10 @@ body.typing .tabs{display:none;}
 .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0;}
 .nums label{display:grid;gap:5px;color:var(--muted);font-size:13px;font-weight:600;}
 .nums .txt{text-align:center;padding:0 4px;font-variant-numeric:tabular-nums;}
+.segrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;}
+.seg2{display:flex;background:var(--surface2);border-radius:12px;padding:3px;gap:3px;}
+.segbtn{border:0;background:transparent;border-radius:9px;padding:8px 14px;font-weight:700;font-size:14px;color:var(--muted);}
+.segbtn[aria-pressed="true"]{background:var(--surface);color:var(--ink);}
 .tools{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:4px;}
 .tools button{border:0;border-radius:12px;background:var(--surface2);padding:0 14px;min-height:42px;font-weight:700;font-size:14px;}
 .tools button:disabled{opacity:.35;}
@@ -318,45 +333,52 @@ const dateStr = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d
 const blank = v => { const n = num(v); return n === null ? '' : n; };
 
 /* ---------- Programme par défaut (modifiable dans l'app) ---------- */
-const ex = (name, sets, min, max) => ({ id: uid(), name, sets, min, max });
+/* heavy=true : mouvement lourd/composé (repos 3 min, RIR visé 1–2). heavy=false : isolation (repos 2 min, RIR visé 0–1). */
+const ex = (name, sets, min, max, heavy) => ({ id: uid(), name, sets, min, max, heavy: !!heavy });
 const defaultProgram = () => ({ sessions: [
   { id: 'push', name: 'Push', exercises: [
-    ex('Chest press Hammer', 3, 6, 10),
-    ex('Pec fly machine', 3, 10, 15),
-    ex('Développé militaire (prise neutre)', 3, 6, 10),
-    ex('Élévations latérales', 3, 12, 20),
-    ex('Extension triceps poulie', 3, 10, 15)
+    ex('Chest press Hammer', 3, 6, 10, true),
+    ex('Pec fly machine', 3, 10, 15, false),
+    ex('Développé militaire (prise neutre)', 3, 6, 10, true),
+    ex('Élévations latérales', 3, 12, 20, false),
+    ex('Extension triceps poulie', 3, 10, 15, false)
   ]},
   { id: 'pull', name: 'Pull', exercises: [
-    ex('Tirage vertical (prise neutre)', 3, 8, 12),
-    ex('Rowing unilatéral (prise neutre)', 3, 8, 12),
-    ex('Tirage horizontal poulie (prise large)', 3, 8, 12),
-    ex('Rear delt fly', 3, 12, 20),
-    ex('Curl biceps', 3, 8, 12)
+    ex('Tirage vertical (prise neutre)', 3, 8, 12, true),
+    ex('Rowing unilatéral (prise neutre)', 3, 8, 12, true),
+    ex('Tirage horizontal poulie (prise large)', 3, 8, 12, true),
+    ex('Rear delt fly', 3, 12, 20, false),
+    ex('Curl biceps', 3, 8, 12, false)
   ]},
   { id: 'legs', name: 'Jambes', exercises: [
-    ex('Presse à cuisses', 3, 8, 12),
-    ex('Leg extension', 3, 10, 15),
-    ex('Leg curl assis', 3, 10, 15),
-    ex('Adducteurs machine', 3, 10, 15),
-    ex('Mollets debout', 3, 10, 15)
+    ex('Presse à cuisses', 3, 8, 12, true),
+    ex('Leg extension', 3, 10, 15, false),
+    ex('Leg curl assis', 3, 10, 15, false),
+    ex('Adducteurs machine', 3, 10, 15, false),
+    ex('Mollets debout', 3, 10, 15, false)
   ]},
   { id: 'upper', name: 'Upper', exercises: [
-    ex('Chest press inclinée', 3, 6, 10),
-    ex('Tirage vertical (prise large)', 3, 8, 12),
-    ex('Rowing appui poitrine', 3, 8, 12),
-    ex('Élévations latérales poulie unilatérale', 3, 12, 20),
-    ex('Extension triceps au-dessus de la tête', 3, 10, 15),
-    ex('Curl poulie', 3, 10, 15)
+    ex('Chest press inclinée', 3, 6, 10, true),
+    ex('Tirage vertical (prise large)', 3, 8, 12, true),
+    ex('Rowing appui poitrine', 3, 8, 12, true),
+    ex('Élévations latérales poulie unilatérale', 3, 12, 20, false),
+    ex('Extension triceps au-dessus de la tête', 3, 10, 15, false),
+    ex('Curl poulie', 3, 10, 15, false)
   ]},
   { id: 'lower', name: 'Lower', exercises: [
-    ex('RDL', 3, 6, 10),
-    ex('Leg curl allongé', 3, 10, 15),
-    ex('Leg extension', 3, 10, 15),
-    ex('Adducteurs machine', 3, 10, 15),
-    ex('Mollets assis', 3, 10, 15)
+    ex('RDL', 3, 6, 10, true),
+    ex('Leg curl allongé', 3, 10, 15, false),
+    ex('Leg extension', 3, 10, 15, false),
+    ex('Adducteurs machine', 3, 10, 15, false),
+    ex('Mollets assis', 3, 10, 15, false)
   ]}
 ]});
+/* Table de correspondance nom -> heavy, pour retrouver la bonne valeur sur d'anciennes données sans ce champ. */
+const DEFAULT_HEAVY = (() => {
+  const m = {};
+  defaultProgram().sessions.forEach(s => s.exercises.forEach(x => { m[x.name] = x.heavy; }));
+  return m;
+})();
 const fresh = () => ({ v: 2, program: defaultProgram(), logs: {}, notes: {}, weights: {}, cycle: 1, history: [], ui: { week: 1, session: 'push' } });
 const valid = o => !!(o && o.program && Array.isArray(o.program.sessions) && o.program.sessions.length && o.logs && typeof o.logs === 'object');
 
@@ -367,6 +389,13 @@ function normalize(o){
   if(!Array.isArray(o.history)) o.history = [];
   if(!o.notes || typeof o.notes !== 'object') o.notes = {};
   if(!o.weights || typeof o.weights !== 'object') o.weights = {};
+  o.program.sessions.forEach(s => s.exercises.forEach(x => {
+    if(typeof x.heavy !== 'boolean'){
+      x.heavy = Object.prototype.hasOwnProperty.call(DEFAULT_HEAVY, x.name)
+        ? DEFAULT_HEAVY[x.name]
+        : (num(x.max) !== null && num(x.max) <= 12);
+    }
+  }));
   o.ui = o.ui || {};
   return o;
 }
@@ -486,6 +515,10 @@ function setRing(circ, frac){
   circ.setAttribute('stroke-dasharray', (frac * 100).toFixed(1) + ' 100');
   circ.style.opacity = frac > 0 ? 1 : 0;
 }
+function timerRing(frac){
+  return `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="rt" cx="18" cy="18" r="15"/><circle class="rp" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${(frac * 100).toFixed(1)} 100" transform="rotate(-90 18 18)"/><path d="M18 11v7l5 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function mmss(s){ s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
 function weightsFilled(){
   return Object.keys(state.weights).filter(k => num(state.weights[k]) !== null).length;
 }
@@ -526,6 +559,54 @@ function updateProgress(){
 }
 function autosize(t){ t.style.height = 'auto'; t.style.height = Math.max(104, t.scrollHeight) + 'px'; }
 
+/* ---------- Minuteur de repos ---------- */
+/* Repos suggéré : 3 min sur les mouvements lourds/composés, 2 min sur les isolations. Basé sur une heure de fin
+   absolue (pas un simple décompte) pour rester juste même si l'écran se verrouille ou que l'onglet est en arrière-plan. */
+const activeTimers = new Map(); // id d'exercice -> { end, dur, iv }
+function timerBtn(id){ return main.querySelector('.timerbtn[data-timer="' + CSS.escape(id) + '"]'); }
+function stopTimer(id, revert){
+  const tmr = activeTimers.get(id);
+  if(tmr){ clearInterval(tmr.iv); activeTimers.delete(id); }
+  const btn = timerBtn(id);
+  if(btn && revert){
+    btn.classList.remove('running', 'ending', 'done');
+    setRing(btn.querySelector('.rp'), 0);
+    const lab = btn.querySelector('[data-tt]'), dur = +btn.dataset.dur;
+    if(lab) lab.textContent = mmss(dur);
+    btn.setAttribute('aria-label', 'Lancer le repos de ' + mmss(dur));
+  }
+}
+function stopAllTimers(){ Array.from(activeTimers.keys()).forEach(id => stopTimer(id, false)); }
+function tickTimer(id){
+  const tmr = activeTimers.get(id); if(!tmr) return;
+  const btn = timerBtn(id);
+  if(!btn){ clearInterval(tmr.iv); activeTimers.delete(id); return; }
+  const remain = tmr.end - Date.now();
+  if(remain <= 0){
+    clearInterval(tmr.iv); activeTimers.delete(id);
+    btn.classList.remove('running', 'ending');
+    setRing(btn.querySelector('.rp'), 1);
+    const lab = btn.querySelector('[data-tt]'); if(lab) lab.textContent = 'Repos fini';
+    btn.setAttribute('aria-label', 'Repos terminé');
+    setTimeout(() => stopTimer(id, true), 1400);
+    return;
+  }
+  setRing(btn.querySelector('.rp'), 1 - remain / tmr.dur);
+  btn.classList.toggle('ending', remain <= 5000);
+  const lab = btn.querySelector('[data-tt]'); if(lab) lab.textContent = mmss(remain / 1000);
+}
+function startTimer(id, durSec){
+  stopTimer(id, false);
+  const btn = timerBtn(id); if(!btn) return;
+  activeTimers.set(id, { end: Date.now() + durSec * 1000, dur: durSec * 1000, iv: setInterval(() => tickTimer(id), 250) });
+  btn.classList.add('running'); btn.classList.remove('ending');
+  btn.setAttribute('aria-label', 'Arrêter le repos');
+  tickTimer(id);
+}
+document.addEventListener('visibilitychange', () => {
+  if(!document.hidden) activeTimers.forEach((_, id) => tickTimer(id));
+});
+
 function cycleBanner(){
   if(state.ui.week !== WEEKS || weekFrac(WEEKS) < 0.8) return '';
   return `<section class="cyc"><h3>Cycle ${state.cycle} bientôt bouclé</h3><p>Exporte tes données, puis lance le cycle suivant. Le cycle en cours est archivé et reste dans l'export Excel.</p><div class="btns"><button class="b alt" data-act="export">Exporter</button><button class="b" data-act="newcycle">Nouveau cycle</button></div></section>`;
@@ -545,7 +626,9 @@ function sessionView(){
       if(p.sets.every(e => { const r = e ? num(e.reps) : null; return r !== null && r >= x.max; }))
         hint = `<div class="hint">${IC.up}Haut de fourchette partout : monte la charge.</div>`;
     }
-    h += `<article class="ex" data-e="${esc(x.id)}"><div class="exhead"><span class="num">${idx + 1}</span><h3>${esc(x.name)}</h3><span class="tgt">${x.sets} × ${x.min}–${x.max}</span></div>${prev}${hint}<div class="cols"><span></span><span>kg</span><span>reps</span><span>RIR</span></div>`;
+    const restSec = x.heavy ? 180 : 120, rirLabel = x.heavy ? '1–2' : '0–1';
+    const subrow = `<div class="subrow"><span class="rirline">RIR visé : <b>${rirLabel}</b></span><button class="timerbtn" data-timer="${esc(x.id)}" data-dur="${restSec}" aria-label="Lancer le repos de ${mmss(restSec)}"><span class="tring">${timerRing(0)}</span><span class="tt" data-tt="${esc(x.id)}">${mmss(restSec)}</span></button></div>`;
+    h += `<article class="ex" data-e="${esc(x.id)}"><div class="exhead"><span class="num">${idx + 1}</span><h3>${esc(x.name)}</h3><span class="tgt">${x.sets} × ${x.min}–${x.max}</span></div>${subrow}${prev}${hint}<div class="cols"><span></span><span>kg</span><span>reps</span><span>RIR</span></div>`;
     for(let i = 0; i < x.sets; i++){
       const k = key(w, s.id, x.id, i), e = state.logs[k] || {}, pe = p ? p.sets[i] : null;
       h += `<div class="set${isDone(e) ? ' done' : ''}"><span class="idx"><b>${i + 1}</b>${IC.check}</span>` +
@@ -566,8 +649,11 @@ function editView(){
   let h = `<section class="hero"><h2>${esc(s.name)}</h2><p class="sub">Les changements valent pour toutes les semaines et pour les prochains cycles.</p></section>`;
   h += `<section class="card"><label class="lbl" for="sname">Nom de la séance</label><input class="txt" id="sname" data-sname value="${esc(s.name)}" maxlength="24"></section>`;
   s.exercises.forEach((x, idx) => {
+    const restSec = x.heavy ? 180 : 120, rirLabel = x.heavy ? '1–2' : '0–1';
     h += `<article class="ex" data-e="${esc(x.id)}"><label class="lbl">Exercice ${idx + 1}</label><input class="txt" data-en value="${esc(x.name)}" maxlength="60" aria-label="Nom de l'exercice">` +
       `<div class="nums"><label>Séries<input class="txt" inputmode="numeric" data-ef="sets" value="${x.sets}"></label><label>Reps min<input class="txt" inputmode="numeric" data-ef="min" value="${x.min}"></label><label>Reps max<input class="txt" inputmode="numeric" data-ef="max" value="${x.max}"></label></div>` +
+      `<div class="segrow"><span class="lbl" style="margin:0">Type</span><div class="seg2"><button type="button" class="segbtn" data-hv="1" aria-pressed="${x.heavy}">Lourd</button><button type="button" class="segbtn" data-hv="0" aria-pressed="${!x.heavy}">Isolation</button></div></div>` +
+      `<p class="cap" style="margin:8px 0 0">Repos suggéré : ${mmss(restSec)} · RIR visé : ${rirLabel}</p>` +
       `<div class="tools"><button data-act="up"${idx === 0 ? ' disabled' : ''}>Monter</button><button data-act="down"${idx === s.exercises.length - 1 ? ' disabled' : ''}>Descendre</button><button class="danger" data-act="del">Supprimer</button></div></article>`;
   });
   h += `<button class="add" data-act="add">${IC.plus}Ajouter un exercice</button><button class="b block" data-act="done">Terminer</button>`;
@@ -634,6 +720,7 @@ function refreshWeightParts(){
 }
 
 function renderMain(anim){
+  stopAllTimers();
   const id = state.ui.session, c = col(id);
   main.style.setProperty('--c', c[0]);
   main.style.setProperty('--on', c[1]);
@@ -729,6 +816,19 @@ main.addEventListener('change', ev => {
   save(); renderTabs(); updateProgress();
 });
 main.addEventListener('click', ev => {
+  const tb = ev.target.closest('.timerbtn');
+  if(tb){
+    const tid = tb.dataset.timer;
+    if(activeTimers.has(tid)) stopTimer(tid, true); else startTimer(tid, +tb.dataset.dur);
+    return;
+  }
+  const hv = ev.target.closest('[data-hv]');
+  if(hv){
+    const card2 = hv.closest('[data-e]'), s2 = sess();
+    const x2 = s2.exercises.find(q => q.id === card2.dataset.e);
+    if(x2){ x2.heavy = hv.dataset.hv === '1'; save(); renderMain(); }
+    return;
+  }
   const b = ev.target.closest('[data-act]'); if(!b) return;
   const act = b.dataset.act, s = sess(), card = b.closest('[data-e]');
   if(act === 'export'){ exportXlsx(); return; }
@@ -736,7 +836,7 @@ main.addEventListener('click', ev => {
   if(act === 'done'){ editing = false; syncEditBtn(); renderMain(true); window.scrollTo(0, 0); return; }
   const idx = card ? s.exercises.findIndex(q => q.id === card.dataset.e) : -1;
   if(act === 'add'){
-    s.exercises.push(ex('Nouvel exercice', 3, 8, 12)); save(); renderTabs(); renderMain();
+    s.exercises.push(ex('Nouvel exercice', 3, 8, 12, true)); save(); renderTabs(); renderMain();
     const inputs = $$('[data-en]'), last = inputs[inputs.length - 1];
     if(last){ last.focus(); last.select(); }
     return;
