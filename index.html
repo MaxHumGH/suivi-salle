@@ -95,7 +95,7 @@ button:focus-visible,label:focus-visible{outline:3px solid var(--c,var(--ink));o
 .proto .ph{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;}
 .proto .pk{padding:2px 9px;border-radius:999px;background:var(--c);color:var(--on);font-size:12px;font-weight:800;letter-spacing:.02em;}
 .proto ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px;}
-.proto li{display:grid;grid-template-columns:34px 1fr;gap:6px;padding:5px 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;}
+.proto li{display:grid;grid-template-columns:46px 1fr;gap:6px;padding:5px 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;}
 .proto li b{font-weight:800;}
 .proto li.cur{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:inset 3px 0 0 var(--c);}
 .subrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;}
@@ -438,27 +438,30 @@ const findSession = id => state.program.sessions.find(s => s.id === id);
 const sess = () => findSession(state.ui.session) || state.program.sessions[0];
 const isDone = e => !!(e && e.kg && e.reps);
 
-/* ---------- Ajustements Cycle 2 (semaines 5 à 8) ---------- */
+/* ---------- Nouveau programme (Cycle 2 dès la semaine 5, puis 8 semaines dès le Cycle 3) ---------- */
 /* state.program n'est jamais modifié : buildSessionForWeek renvoie une copie ajustée de la session stockée.
    Les exercices ajustés gardent leur id, donc tous les logs existants (clés semaine|séance|exercice|série) restent valides.
-   Les ajustements ne valent que pour le cycle C2.cycle, à partir de la semaine C2.from. Semaines 1 à 4 : programme inchangé. */
-const C2 = { cycle: 2, from: 5 };
+   Cycle 1 : programme de base. Cycle 2 : base en S1-4, nouveau programme en S5-8. Cycle 3 et suivants : nouveau programme en S1-8. */
+const newProgFrom = cyc => cyc < 2 ? null : (cyc === 2 ? 5 : 1);   /* première semaine concernée, ou null */
+const applies = (cyc, w) => { const f = newProgFrom(cyc); return f !== null && w >= f; };
+/* Position (1 à 4) dans la vague 5/3/1 de 4 semaines : S5-8 au Cycle 2 ; S1-4 puis S5-8 dès le Cycle 3 */
+const wavePos = (cyc, w) => cyc === 2 ? w - 4 : ((w - 1) % 4) + 1;
 const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const PROTO_531 = {
-  5: { reps: ['5', '5', '5'], txt: '3×5 · 75–80 %' },
-  6: { reps: ['3', '3', '3'], txt: '3×3 · 85–90 %' },
-  7: { reps: ['5', '3', '1+'], txt: '1×5 / 1×3 / 1×1+ · 90 %+' },
-  8: { reps: ['5', '5', '5'], txt: 'Deload · 3×5 · 60 %' }
+  1: { reps: ['5', '5', '5'], txt: '3×5 · 75–80 %' },
+  2: { reps: ['3', '3', '3'], txt: '3×3 · 85–90 %' },
+  3: { reps: ['5', '3', '1+'], txt: '1×5 / 1×3 / 1×1+ · 90 %+' },
+  4: { reps: ['5', '5', '5'], txt: 'Deload · 3×5 · 60 %' }
 };
 /* Chaque règle repère l'exercice par session + nom (les ids sont propres à chaque installation). */
 const C2_RULES = [
   { id: 'bench', session: 'push',
     match: n => /chest\s*press/.test(n) && !/inclin/.test(n),
-    apply: (x, w) => {
-      const p = PROTO_531[w]; if(!p) return x;
+    apply: (x, w, cyc) => {
+      const pos = wavePos(cyc, w), p = PROTO_531[pos]; if(!p) return x;
       const r = p.reps.map(v => parseInt(v, 10));
       return Object.assign({}, x, { name: 'Développé couché (5/3/1)', sets: p.reps.length, min: Math.min(...r), max: Math.max(...r),
-        heavy: true, setReps: p.reps, proto: { week: w, txt: p.txt } });
+        heavy: true, setReps: p.reps, proto: { pos, week: w, txt: p.txt } });
     } },
   { id: 'curl-assis', session: 'legs',
     match: n => /leg\s*curl/.test(n) && /assis/.test(n),
@@ -468,14 +471,14 @@ const C2_RULES = [
     apply: x => Object.assign({}, x, { sets: Math.max(x.sets, 3) }) }
 ];
 function buildSessionForWeek(storedSess, w, cyc = state.cycle){
-  if(!storedSess || cyc !== C2.cycle || w < C2.from) return storedSess;
+  if(!storedSess || !applies(cyc, w)) return storedSess;
   const used = {}; let touched = false;
   const exercises = storedSess.exercises.map(x => {
     const n = norm(x.name);
     for(const r of C2_RULES){
       if(r.session !== storedSess.id || used[r.id] || !r.match(n)) continue;
       used[r.id] = true; touched = true;
-      return r.apply(x, w);
+      return r.apply(x, w, cyc);
     }
     return x;
   });
@@ -675,9 +678,11 @@ function cycleBanner(){
 }
 
 /* Rappel du protocole 5/3/1 : la semaine en cours est mise en avant, avec le plan des quatre semaines */
-function protoBlock(w){
-  const rows = Object.keys(PROTO_531).map(k => `<li${+k === w ? ' class="cur" aria-current="true"' : ''}><b>S${k}</b><span>${esc(PROTO_531[k].txt)}</span></li>`).join('');
-  return `<div class="proto"><div class="ph"><span class="pk">5/3/1</span><span>Protocole · semaine ${w}</span></div><ol>${rows}</ol></div>`;
+function protoBlock(pr){
+  /* Cycle 2 : S5 à S8. Cycle 3 et suivants : la vague se répète, donc S1/5, S2/6, S3/7, S4/8 */
+  const lab = k => state.cycle === 2 ? `S${+k + 4}` : `S${k}/${+k + 4}`;
+  const rows = Object.keys(PROTO_531).map(k => `<li${+k === pr.pos ? ' class="cur" aria-current="true"' : ''}><b>${lab(k)}</b><span>${esc(PROTO_531[k].txt)}</span></li>`).join('');
+  return `<div class="proto"><div class="ph"><span class="pk">5/3/1</span><span>Protocole · semaine ${pr.week}</span></div><ol>${rows}</ol></div>`;
 }
 
 function sessionView(){
@@ -697,7 +702,7 @@ function sessionView(){
     }
     const restSec = x.heavy ? 180 : 120, rirLabel = x.heavy ? '1–2' : '0–1';
     const subrow = `<div class="subrow"><span class="rirline">RIR visé : <b>${rirLabel}</b></span><button class="timerbtn" data-timer="${esc(x.id)}" data-dur="${restSec}" aria-label="Lancer le repos de ${mmss(restSec)}"><span class="tring">${timerRing(0)}</span><span class="tt" data-tt="${esc(x.id)}">${mmss(restSec)}</span></button></div>`;
-    h += `<article class="ex" data-e="${esc(x.id)}"><div class="exhead"><span class="num">${idx + 1}</span><h3>${esc(x.name)}</h3><span class="tgt">${tgtLabel(x)}</span></div>${subrow}${x.proto ? protoBlock(x.proto.week) : ''}${prev}${hint}<div class="cols"><span></span><span>kg</span><span>reps</span><span>RIR</span></div>`;
+    h += `<article class="ex" data-e="${esc(x.id)}"><div class="exhead"><span class="num">${idx + 1}</span><h3>${esc(x.name)}</h3><span class="tgt">${tgtLabel(x)}</span></div>${subrow}${x.proto ? protoBlock(x.proto) : ''}${prev}${hint}<div class="cols"><span></span><span>kg</span><span>reps</span><span>RIR</span></div>`;
     for(let i = 0; i < x.sets; i++){
       const k = key(w, s.id, x.id, i), e = state.logs[k] || {}, pe = p ? p.sets[i] : null;
       h += `<div class="set${isDone(e) ? ' done' : ''}"><span class="idx"><b>${i + 1}</b>${IC.check}</span>` +
@@ -716,8 +721,11 @@ function sessionView(){
 function editView(){
   const s = sess();
   let h = `<section class="hero"><h2>${esc(s.name)}</h2><p class="sub">Les changements valent pour toutes les semaines et pour les prochains cycles.</p></section>`;
-  if(buildSessionForWeek(s, C2.from) !== s)
-    h += `<section class="card"><p class="cap" style="margin:0">Cycle ${C2.cycle}, semaines ${C2.from} à ${WEEKS} : certains exercices de cette séance sont ajustés automatiquement par-dessus ce programme (visibles dans la vue séance). Les semaines 1 à ${C2.from - 1} suivent ce que tu règles ici.</p></section>`;
+  const npf = newProgFrom(state.cycle);
+  if(npf !== null && buildSessionForWeek(s, npf) !== s)
+    h += `<section class="card"><p class="cap" style="margin:0">${npf > 1
+      ? `Cycle ${state.cycle}, semaines ${npf} à ${WEEKS} : certains exercices de cette séance sont ajustés automatiquement par-dessus ce programme (visibles dans la vue séance). Les semaines 1 à ${npf - 1} suivent ce que tu règles ici.`
+      : `Cycle ${state.cycle} : certains exercices de cette séance sont ajustés automatiquement par-dessus ce programme, sur les ${WEEKS} semaines (visibles dans la vue séance).`}</p></section>`;
   h += `<section class="card"><label class="lbl" for="sname">Nom de la séance</label><input class="txt" id="sname" data-sname value="${esc(s.name)}" maxlength="24"></section>`;
   s.exercises.forEach((x, idx) => {
     const restSec = x.heavy ? 180 : 120, rirLabel = x.heavy ? '1–2' : '0–1';
