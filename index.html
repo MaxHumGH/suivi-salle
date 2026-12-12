@@ -146,15 +146,27 @@ button:focus-visible,label:focus-visible{outline:3px solid var(--c,var(--ink));o
 .btns{display:flex;gap:8px;flex-wrap:wrap;}
 
 /* Poids */
-.chart svg{width:100%;height:auto;display:block;margin-top:6px;}
+.chart svg{width:100%;height:auto;display:block;margin-top:6px;touch-action:pan-y;cursor:ew-resize;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border-radius:12px;}
+.chart svg:focus-visible{outline:3px solid var(--c);outline-offset:3px;}
+.chart svg.ptr:focus-visible{outline:none;}
 .chart .gl{stroke:var(--line);stroke-width:1;}
-.chart .sep{stroke:var(--track);stroke-width:1;stroke-dasharray:3 4;}
+.chart .sep{stroke:var(--line);stroke-width:1;}
+.chart .scl{stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 4;}
 .chart .tl{fill:var(--muted);font-size:10px;font-weight:600;font-family:inherit;}
-.chart .vl{fill:var(--ink);font-size:12px;font-weight:800;font-family:inherit;}
+.chart .vl{fill:var(--ink);font-size:12px;font-weight:800;font-family:inherit;paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;}
 .chart .ar{fill:var(--c);opacity:.14;}
 .chart .ln{fill:none;stroke:var(--c);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;}
 .chart .dt{fill:var(--surface);stroke:var(--c);stroke-width:2.2;}
-.chart .dl2{fill:var(--c);}
+.chart .sh{fill:var(--c);stroke:var(--surface);stroke-width:2.5;}
+.rd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 2px;}
+.rd .rl{min-width:0;}
+.rd .rv{font-size:28px;line-height:1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;}
+.rd .rv small{font-size:14px;font-weight:700;letter-spacing:0;margin-left:4px;color:var(--muted);}
+.rd .rdate{display:block;margin-top:6px;font-size:16px;font-weight:800;}
+.rd .rdate.none{font-weight:600;color:var(--muted);}
+.rd .rsub{display:block;font-size:13px;font-weight:600;color:var(--muted);}
+.datebtn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 14px;border-radius:12px;background:var(--surface2);font-weight:700;font-size:14px;overflow:hidden;}
+.datebtn input{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;padding:0;margin:0;cursor:pointer;}
 .wrow{display:grid;grid-template-columns:38px 1fr 96px;gap:10px;align-items:center;padding:6px 0;}
 .wl{font-weight:800;color:var(--muted);}
 .wrow.cur .wl{color:var(--ct,var(--c));}
@@ -386,7 +398,7 @@ const DEFAULT_HEAVY = (() => {
   defaultProgram().sessions.forEach(s => s.exercises.forEach(x => { m[x.name] = x.heavy; }));
   return m;
 })();
-const fresh = () => ({ v: 2, program: defaultProgram(), logs: {}, notes: {}, weights: {}, cycle: 1, history: [], ui: { week: 1, session: 'push' } });
+const fresh = () => ({ v: 2, program: defaultProgram(), logs: {}, notes: {}, weights: {}, weightDates: {}, cycle: 1, history: [], ui: { week: 1, session: 'push' } });
 const valid = o => !!(o && o.program && Array.isArray(o.program.sessions) && o.program.sessions.length && o.logs && typeof o.logs === 'object');
 
 /* Ajoute les champs des versions récentes sans toucher aux données existantes */
@@ -396,6 +408,7 @@ function normalize(o){
   if(!Array.isArray(o.history)) o.history = [];
   if(!o.notes || typeof o.notes !== 'object') o.notes = {};
   if(!o.weights || typeof o.weights !== 'object') o.weights = {};
+  if(!o.weightDates || typeof o.weightDates !== 'object') o.weightDates = {};
   o.program.sessions.forEach(s => s.exercises.forEach(x => {
     if(typeof x.heavy !== 'boolean'){
       x.heavy = Object.prototype.hasOwnProperty.call(DEFAULT_HEAVY, x.name)
@@ -550,8 +563,8 @@ function prevWeekData(w, s, x){
 function allCycles(){
   const a = state.history
     .filter(h => h && h.program && Array.isArray(h.program.sessions))
-    .map(h => ({ cycle: h.cycle, program: h.program, logs: h.logs || {}, notes: h.notes || {}, weights: h.weights || {} }));
-  a.push({ cycle: state.cycle, program: state.program, logs: state.logs, notes: state.notes, weights: state.weights });
+    .map(h => ({ cycle: h.cycle, program: h.program, logs: h.logs || {}, notes: h.notes || {}, weights: h.weights || {}, weightDates: h.weightDates || {} }));
+  a.push({ cycle: state.cycle, program: state.program, logs: state.logs, notes: state.notes, weights: state.weights, weightDates: state.weightDates });
   return a;
 }
 function weightSeries(){
@@ -559,7 +572,7 @@ function weightSeries(){
   allCycles().forEach(c => {
     for(let w = 1; w <= WEEKS; w++){
       const n = num(c.weights[w]);
-      if(n !== null) out.push({ c: c.cycle, w, kg: n });
+      if(n !== null) out.push({ c: c.cycle, w, kg: n, d: (c.weightDates && c.weightDates[w]) || '' });
     }
   });
   return out;
@@ -747,12 +760,116 @@ function weightHeroInner(){
   if(ser.length >= 2) chips = `<span class="chip">${sgn(last.kg - first.kg)} depuis la 1re pesée</span><span class="chip">${sgn(last.kg - prev.kg)} vs précédente</span>`;
   return `<div class="big">${last ? fr(last.kg) : '—'}<small>kg</small></div><p class="sub">${last ? 'Dernière pesée : ' + esc(where(last)) : 'Poids à jeun'}</p><div class="chips">${chips}</div>`;
 }
+/* --- Curseur sur la courbe : ligne pointillée déplaçable qui se cale sur chaque pesée et affiche sa date --- */
+const CH = { W: 340, H: 176, pl: 38, pr: 14, pt: 22, pb: 26 };
+let chartPts = [];      /* points du graphique affiché : { p: pesée, x, y } */
+let wSelKey = null;     /* pesée choisie, "cycle|semaine" ; null = toujours la dernière */
+let scrubIdx = -1;
+const ptKey = p => p.c + '|' + p.w;
+const selIdx = ser => {
+  if(wSelKey){ const i = ser.findIndex(p => ptKey(p) === wSelKey); if(i >= 0) return i; }
+  return ser.length - 1;
+};
+function fmtDate(s){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); if(!m) return '';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+const valueText = p => `${fr(p.kg)} kg, ${fmtDate(p.d) || 'date non enregistrée'}, cycle ${p.c} semaine ${p.w}`;
+function readoutInner(p){
+  const date = fmtDate(p.d);
+  return `<div class="rl"><div class="rv">${fr(p.kg)}<small>kg</small></div><span class="rdate${date ? '' : ' none'}">${date ? esc(date) : 'Date non enregistrée'}</span><span class="rsub">Cycle ${p.c}, semaine ${p.w}</span></div>` +
+    `<label class="datebtn"><span class="dtl">${date ? 'Modifier la date' : 'Ajouter la date'}</span><input type="date" value="${esc(p.d || '')}" data-wdate="${p.c}|${p.w}" aria-label="Date de la pesée, cycle ${p.c} semaine ${p.w}"></label>`;
+}
+function scrubInner(i){
+  const q = chartPts[i], x = q.x.toFixed(1), anchor = q.x > CH.W - 44 ? 'end' : (q.x < CH.pl + 14 ? 'start' : 'middle');
+  return `<line class="scl" x1="${x}" x2="${x}" y1="${CH.pt}" y2="${CH.H - CH.pb}"/><circle class="sh" cx="${x}" cy="${q.y.toFixed(1)}" r="6"/><text class="vl" x="${x}" y="${(q.y - 12).toFixed(1)}" text-anchor="${anchor}">${fr(q.p.kg)}</text>`;
+}
+function scrubTo(i){
+  if(!chartPts.length) return;
+  i = Math.max(0, Math.min(chartPts.length - 1, i));
+  if(i === scrubIdx) return;
+  scrubIdx = i;
+  const p = chartPts[i].p;
+  wSelKey = i === chartPts.length - 1 ? null : ptKey(p);
+  const g = $('#scrubG'), rd = $('#rd'), svg = $('#wsvg');
+  if(g) g.innerHTML = scrubInner(i);
+  if(rd) rd.innerHTML = readoutInner(p);
+  if(svg){ svg.setAttribute('aria-valuenow', i + 1); svg.setAttribute('aria-valuetext', valueText(p)); }
+}
+function idxAtClientX(svg, clientX){
+  const r = svg.getBoundingClientRect(), x = (clientX - r.left) * CH.W / (r.width || CH.W);
+  let best = 0, bd = Infinity;
+  chartPts.forEach((q, i) => { const d = Math.abs(q.x - x); if(d < bd){ bd = d; best = i; } });
+  return best;
+}
+/* Les dates d'un cycle : celui en cours ou un cycle archivé */
+function datesOf(c){
+  if(c === state.cycle) return state.weightDates;
+  const h = state.history.find(x => x && x.cycle === c); if(!h) return null;
+  if(!h.weightDates) h.weightDates = {};
+  return h.weightDates;
+}
+let scrubbing = false, scrubPid = null, scrubStart = null;
+main.addEventListener('pointerdown', ev => {
+  const svg = ev.target.closest && ev.target.closest('#wsvg'); if(!svg || !chartPts.length) return;
+  if(ev.pointerType === 'mouse' && ev.button !== 0) return;
+  svg.classList.add('ptr');   /* pas de cadre de focus après un clic ou un toucher ; il reste pour le clavier */
+  scrubPid = ev.pointerId;
+  try { svg.setPointerCapture(ev.pointerId); } catch(e){}
+  if(ev.pointerType === 'touch' || ev.pointerType === 'pen'){
+    /* Au doigt, on attend un vrai glissement horizontal (ou un simple toucher) : un geste vertical sur la courbe doit faire défiler la page sans changer de pesée */
+    scrubbing = false; scrubStart = { x: ev.clientX };
+  } else {
+    scrubbing = true; scrubStart = null;
+    scrubTo(idxAtClientX(svg, ev.clientX));
+  }
+});
+main.addEventListener('pointermove', ev => {
+  if(ev.pointerId !== scrubPid) return;
+  if(scrubStart){ if(Math.abs(ev.clientX - scrubStart.x) < 5) return; scrubbing = true; scrubStart = null; }
+  if(!scrubbing) return;
+  const svg = $('#wsvg'); if(svg) scrubTo(idxAtClientX(svg, ev.clientX));
+});
+main.addEventListener('pointerup', ev => {
+  if(ev.pointerId !== scrubPid) return;
+  if(scrubStart){ const svg = $('#wsvg'); if(svg) scrubTo(idxAtClientX(svg, ev.clientX)); }   /* simple toucher */
+  scrubbing = false; scrubStart = null;
+});
+['pointercancel', 'lostpointercapture'].forEach(t => main.addEventListener(t, ev => {
+  if(ev.pointerId === scrubPid){ scrubbing = false; scrubStart = null; }
+}));
+main.addEventListener('keydown', ev => {
+  const svg = ev.target.closest && ev.target.closest('#wsvg'); if(!svg || !chartPts.length) return;
+  svg.classList.remove('ptr');
+  let i = scrubIdx;
+  if(ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') i -= 1;
+  else if(ev.key === 'ArrowRight' || ev.key === 'ArrowUp') i += 1;
+  else if(ev.key === 'Home') i = 0;
+  else if(ev.key === 'End') i = chartPts.length - 1;
+  else return;
+  ev.preventDefault(); scrubTo(i);
+});
+/* Choisir ou corriger la date d'une pesée. La mise à jour se fait sur place pour ne pas fermer le sélecteur de date. */
+main.addEventListener('change', ev => {
+  const t = ev.target; if(!t.dataset || !t.dataset.wdate) return;
+  const [c, w] = t.dataset.wdate.split('|').map(Number);
+  const dates = datesOf(c); if(!dates) return;
+  if(t.value) dates[w] = t.value; else delete dates[w];
+  save();
+  const q = chartPts.find(z => z.p.c === c && z.p.w === w); if(q) q.p.d = t.value || '';
+  const rdate = $('#rd .rdate'), dtl = $('#rd .dtl'), svg = $('#wsvg');
+  if(rdate){ rdate.textContent = fmtDate(t.value) || 'Date non enregistrée'; rdate.classList.toggle('none', !t.value); }
+  if(dtl) dtl.textContent = t.value ? 'Modifier la date' : 'Ajouter la date';
+  if(q && svg) svg.setAttribute('aria-valuetext', valueText(q.p));
+});
+
 function chartInner(){
   const ser = weightSeries();
   if(ser.length < 2){
+    chartPts = []; scrubIdx = -1;
     return `<h3>Évolution</h3><p class="cap" style="margin-bottom:0">${ser.length ? 'Encore une pesée et la courbe apparaît.' : 'La courbe apparaît dès que tu as renseigné deux pesées.'}</p>`;
   }
-  const W = 340, H = 176, pl = 38, pr = 14, pt = 22, pb = 26, iw = W - pl - pr, ih = H - pt - pb;
+  const { W, H, pl, pr, pt, pb } = CH, iw = W - pl - pr, ih = H - pt - pb;
   const slots = Math.max(WEEKS, state.cycle * WEEKS);
   const vals = ser.map(p => p.kg);
   const lo = Math.min(...vals), hi = Math.max(...vals);
@@ -774,13 +891,13 @@ function chartInner(){
   const line = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
   const area = `M${pts[0][0].toFixed(1)},${H - pb} ` + pts.map(q => 'L' + q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ') + ` L${pts[pts.length - 1][0].toFixed(1)},${H - pb} Z`;
   let dots = '';
-  pts.forEach((q, i) => {
-    const lastPt = i === pts.length - 1;
-    dots += `<circle class="${lastPt ? 'dl2' : 'dt'}" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${lastPt ? 5 : 3.5}"/>`;
-  });
-  const lp = pts[pts.length - 1], anchor = lp[0] > W - 44 ? 'end' : 'middle';
-  dots += `<text class="vl" x="${lp[0].toFixed(1)}" y="${(lp[1] - 11).toFixed(1)}" text-anchor="${anchor}">${fr(ser[ser.length - 1].kg)}</text>`;
-  return `<h3>Évolution</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe du poids à jeun">${g}<path class="ar" d="${area}"/><path class="ln" d="${line}"/>${dots}</svg>`;
+  pts.forEach(q => { dots += `<circle class="dt" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="3.5"/>`; });
+  chartPts = ser.map((p, i) => ({ p, x: pts[i][0], y: pts[i][1] }));
+  const si = selIdx(ser); scrubIdx = si;
+  const sel = ser[si];
+  return `<h3>Évolution</h3><div class="rd" id="rd">${readoutInner(sel)}</div>` +
+    `<svg id="wsvg" viewBox="0 0 ${W} ${H}" role="slider" tabindex="0" aria-label="Pesées à jeun, flèches gauche et droite pour changer de pesée" aria-valuemin="1" aria-valuemax="${ser.length}" aria-valuenow="${si + 1}" aria-valuetext="${esc(valueText(sel))}">${g}<path class="ar" d="${area}"/><path class="ln" d="${line}"/>${dots}<g id="scrubG">${scrubInner(si)}</g></svg>` +
+    `<p class="cap" style="margin:8px 0 0">Fais glisser la ligne pointillée sur la courbe pour voir la date de chaque pesée.</p>`;
 }
 function weightView(){
   let rows = '';
@@ -861,7 +978,10 @@ main.addEventListener('input', ev => {
   if(t.dataset.wk){
     let v = t.value; const clean = v.replace(/[^0-9.,]/g, '');
     if(clean !== v){ t.value = clean; v = clean; }
-    if(v === '') delete state.weights[t.dataset.wk]; else state.weights[t.dataset.wk] = v;
+    /* La date du jour est enregistrée à la première saisie d'une pesée. Corriger ensuite un poids ne touche pas à la date. */
+    const wk = t.dataset.wk, had = !!state.weights[wk];
+    if(v === ''){ delete state.weights[wk]; delete state.weightDates[wk]; }
+    else { state.weights[wk] = v; if(!had) state.weightDates[wk] = dateStr(Date.now()); }
     save(); refreshWeightParts(); updateProgress();
     return;
   }
@@ -944,9 +1064,9 @@ function startNewCycle(){
   if(!hasData){ toast('Rien à archiver pour le moment'); return; }
   state.history.push({
     cycle: state.cycle, program: JSON.parse(JSON.stringify(state.program)),
-    logs: state.logs, notes: state.notes, weights: state.weights, ended: Date.now()
+    logs: state.logs, notes: state.notes, weights: state.weights, weightDates: state.weightDates, ended: Date.now()
   });
-  state.cycle += 1; state.logs = {}; state.notes = {}; state.weights = {};
+  state.cycle += 1; state.logs = {}; state.notes = {}; state.weights = {}; state.weightDates = {}; wSelKey = null;
   state.ui.week = 1; state.ui.session = state.program.sessions[0].id;
   editing = false; syncEditBtn();
   save(); closeSheet(); renderAll(true); window.scrollTo(0, 0);
@@ -1001,7 +1121,7 @@ function progressionRows(){
   return rows;
 }
 function weightRows(){
-  return weightSeries().map(p => [p.c, p.w, p.kg]);
+  return weightSeries().map(p => [p.c, p.w, p.kg, p.d]);
 }
 function noteRows(){
   const rows = [];
@@ -1059,8 +1179,8 @@ function exportXlsx(){
     XLSX.utils.book_append_sheet(wb, wp, 'Progression');
   }
   if(wr.length){
-    const ww = XLSX.utils.aoa_to_sheet([['Cycle', 'Semaine', 'Poids à jeun (kg)']].concat(wr));
-    ww['!cols'] = [{wch:7},{wch:9},{wch:18}];
+    const ww = XLSX.utils.aoa_to_sheet([['Cycle', 'Semaine', 'Poids à jeun (kg)', 'Date']].concat(wr));
+    ww['!cols'] = [{wch:7},{wch:9},{wch:18},{wch:12}];
     XLSX.utils.book_append_sheet(wb, ww, 'Poids à jeun');
   }
   if(nr.length){
